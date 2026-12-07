@@ -181,6 +181,211 @@ static size_t GL_tmpUIVerticesAmt = 0;
 rdDDrawSurface* std3D_aLoadedSurfaces[STD3D_MAX_TEXTURES] = {0};
 GLuint std3D_aLoadedTextures[STD3D_MAX_TEXTURES] = {0};
 size_t std3D_loadedTexturesAmt = 0;
+#if defined(TARGET_CAN_JKGM)
+// Added: Temporary JKGM performance benchmarking.
+static struct
+{
+    int loading;
+    int active;
+
+    uint64_t frequency;
+    uint64_t loadStart;
+    uint64_t gameplayStart;
+    uint64_t lastFrame;
+    uint64_t lastReport;
+
+    uint64_t frames;
+    uint64_t frameTicks;
+    uint64_t maxFrameTicks;
+
+    uint64_t uploads;
+    uint64_t uploadAttempts;
+    uint64_t uploadTicks;
+    uint64_t maxUploadTicks;
+
+    uint64_t slow16;
+    uint64_t slow33;
+    uint64_t slow50;
+} std3D_bench;
+
+// Added: Count actual occupied surface-cache slots.
+static size_t std3D_BenchCacheOccupancy(void)
+{
+    size_t occupied = 0;
+
+    for (size_t i = 0; i < std3D_loadedTexturesAmt; i++)
+    {
+        if (std3D_aLoadedSurfaces[i] != NULL)
+            occupied++;
+    }
+
+    return occupied;
+}
+
+static double std3D_BenchMilliseconds(uint64_t ticks)
+{
+    if (!std3D_bench.frequency)
+        return 0.0;
+
+    return (double)ticks * 1000.0
+        / (double)std3D_bench.frequency;
+}
+
+static void std3D_BenchReport(uint64_t now)
+{
+    double duration = std3D_BenchMilliseconds(
+        now - std3D_bench.gameplayStart) / 1000.0;
+
+    double average = std3D_bench.frames
+        ? std3D_BenchMilliseconds(std3D_bench.frameTicks)
+        / (double)std3D_bench.frames
+        : 0.0;
+
+    jk_printf(
+        "[BENCH] gameplay=%.2f s frames=%llu "
+        "avg=%.3f ms max=%.3f ms\n",
+        duration,
+        (unsigned long long)std3D_bench.frames,
+        average,
+        std3D_BenchMilliseconds(std3D_bench.maxFrameTicks));
+
+    jk_printf(
+        "[BENCH] uploads=%llu attempts=%llu "
+        "uploadTime=%.3f ms maxUpload=%.3f ms "
+        "cache=%u/%u cacheSpan=%u\n",
+        (unsigned long long)std3D_bench.uploads,
+        (unsigned long long)std3D_bench.uploadAttempts,
+        std3D_BenchMilliseconds(std3D_bench.uploadTicks),
+        std3D_BenchMilliseconds(std3D_bench.maxUploadTicks),
+        (unsigned)std3D_BenchCacheOccupancy(),
+        (unsigned)STD3D_MAX_TEXTURES,
+        (unsigned)std3D_loadedTexturesAmt);
+
+    jk_printf(
+        "[BENCH] frames >16.67ms=%llu "
+        ">33.33ms=%llu >50ms=%llu\n",
+        (unsigned long long)std3D_bench.slow16,
+        (unsigned long long)std3D_bench.slow33,
+        (unsigned long long)std3D_bench.slow50);
+}
+
+void std3D_BenchFinish(void)
+{
+    if (std3D_bench.active && std3D_bench.gameplayStart)
+    {
+        jk_printf("[BENCH] Final gameplay summary\n");
+        std3D_BenchReport(SDL_GetPerformanceCounter());
+    }
+
+    std3D_bench.active = 0;
+    std3D_bench.loading = 0;
+}
+
+void std3D_BenchBeginLoad(const char* level)
+{
+    std3D_BenchFinish();
+
+    memset(&std3D_bench, 0, sizeof(std3D_bench));
+
+    std3D_bench.frequency = SDL_GetPerformanceFrequency();
+
+    if (!std3D_bench.frequency)
+        return;
+
+    jk_printf("[BENCH] Loading level: %s\n",
+        level ? level : "(unknown)");
+
+    std3D_bench.loadStart = SDL_GetPerformanceCounter();
+    std3D_bench.loading = 1;
+}
+
+void std3D_BenchEndLoad(void)
+{
+    if (!std3D_bench.loading)
+        return;
+
+    uint64_t now = SDL_GetPerformanceCounter();
+
+    jk_printf(
+        "[BENCH] Level load=%.3f ms "
+        "initialCache=%u/%u cacheSpan=%u\n",
+        std3D_BenchMilliseconds(now - std3D_bench.loadStart),
+        (unsigned)std3D_BenchCacheOccupancy(),
+        (unsigned)STD3D_MAX_TEXTURES,
+        (unsigned)std3D_loadedTexturesAmt);
+
+    std3D_bench.loading = 0;
+    std3D_bench.active = 1;
+}
+
+void std3D_BenchFrame(void)
+{
+    if (!std3D_bench.active)
+        return;
+
+    uint64_t now = SDL_GetPerformanceCounter();
+
+    if (!std3D_bench.gameplayStart)
+    {
+        std3D_bench.gameplayStart = now;
+        std3D_bench.lastFrame = now;
+        std3D_bench.lastReport = now;
+        return;
+    }
+
+    uint64_t elapsed = now - std3D_bench.lastFrame;
+    std3D_bench.lastFrame = now;
+
+    std3D_bench.frames++;
+    std3D_bench.frameTicks += elapsed;
+
+    if (elapsed > std3D_bench.maxFrameTicks)
+        std3D_bench.maxFrameTicks = elapsed;
+
+    double ms = std3D_BenchMilliseconds(elapsed);
+
+    if (ms > 16.6666667)
+        std3D_bench.slow16++;
+
+    if (ms > 33.3333333)
+        std3D_bench.slow33++;
+
+    if (ms > 50.0)
+        std3D_bench.slow50++;
+
+    if (now - std3D_bench.lastReport
+        >= std3D_bench.frequency * 10)
+    {
+        std3D_BenchReport(now);
+        std3D_bench.lastReport = now;
+    }
+}
+
+uint64_t std3D_BenchBeginUpload(void)
+{
+    if (!std3D_bench.active || !std3D_bench.gameplayStart)
+        return 0;
+
+    return SDL_GetPerformanceCounter();
+}
+
+void std3D_BenchEndUpload(uint64_t start, int uploaded)
+{
+    if (!start || !std3D_bench.active)
+        return;
+
+    uint64_t elapsed = SDL_GetPerformanceCounter() - start;
+
+    std3D_bench.uploadAttempts++;
+    std3D_bench.uploadTicks += elapsed;
+
+    if (uploaded)
+        std3D_bench.uploads++;
+
+    if (elapsed > std3D_bench.maxUploadTicks)
+        std3D_bench.maxUploadTicks = elapsed;
+}
+#endif
 static rdTri GL_tmpTris[STD3D_MAX_TRIS] = {0};
 static size_t GL_tmpTrisAmt = 0;
 static rdLine GL_tmpLines[STD3D_MAX_VERTICES] = {0};

@@ -113,6 +113,17 @@ void std3D_PurgeEntireTextureCache();
 #if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
 rdColormap* std3D_GetSceneColormap(void);
 #endif
+
+// Added: Temporary JKGM performance benchmarking.
+#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
+void std3D_BenchBeginLoad(const char* level);
+void std3D_BenchEndLoad(void);
+void std3D_BenchFrame(void);
+void std3D_BenchFinish(void);
+uint64_t std3D_BenchBeginUpload(void);
+void std3D_BenchEndUpload(uint64_t start, int uploaded);
+#endif
+
 int std3D_ClearZBuffer();
 int std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is_alpha_tex, int no_alpha);
 void std3D_DrawMenu();
