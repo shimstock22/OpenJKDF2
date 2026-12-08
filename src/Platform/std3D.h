@@ -113,6 +113,10 @@ void std3D_PurgeEntireTextureCache();
 #if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
 rdColormap* std3D_GetSceneColormap(void);
 #endif
+// Added: Full indexed texture precaching.
+#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
+void std3D_PreloadIndexedWorldTextures(void);
+#endif
 
 // Added: Temporary JKGM performance benchmarking.
 #if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)

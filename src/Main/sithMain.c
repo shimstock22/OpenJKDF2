@@ -249,6 +249,12 @@ int sithOpen()
     sithAIAwareness_Startup();
     sithRender_Open();
     sithWeapon_StartupEntry();
+
+    // Added: Precache indexed textures after world initialization.
+#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
+    std3D_PreloadIndexedWorldTextures();
+#endif
+
     sith_bOpen = 1;
     return 1;
 }
