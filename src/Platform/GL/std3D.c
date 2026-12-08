@@ -294,6 +294,10 @@ static void std3D_BenchGpuReport(void)
         (unsigned long long)std3D_bench.gpuCpuCacheHits,
         (unsigned long long)std3D_bench.gpuUploadedBytes,
         (double)std3D_bench.gpuUploadedBytes / 1048576.0);
+    // Added: Report active shared GPU resources.
+#if !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
+    jkgm_ReportGpuTextures();
+#endif
 }
 
 // Added: Count actual occupied surface-cache slots.
@@ -1378,7 +1382,8 @@ rdColormap* std3D_GetSceneColormap(void)
 }
 
 // Added: Full indexed texture precaching after world initialization.
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
+#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM) \
+    && !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
 
 static int std3D_PreloadWorldMaterials(
     SithWorld* pWorld, size_t* uploaded)
@@ -4652,9 +4657,24 @@ void std3D_PurgeSurfaceRefs(rdDDrawSurface *texture)
     }
 }
 
+// Added: Release shared JKGM textures without invalidating
+// other surfaces that reference the same GPU texture.
+static void std3D_ReleaseSurfaceTexture(GLuint texture_id)
+{
+    if (!texture_id)
+        return;
+
+#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM) && !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
+    if (jkgm_ReleaseGpuTexture(texture_id))
+        return;
+#endif
+
+    glDeleteTextures(1, &texture_id);
+}
+
 void std3D_PurgeTextureEntry(int i) {
     if (std3D_aLoadedTextures[i]) {
-        glDeleteTextures(1, &std3D_aLoadedTextures[i]);
+        std3D_ReleaseSurfaceTexture(std3D_aLoadedTextures[i]);
         std3D_aLoadedTextures[i] = 0;
     }
 
@@ -4682,12 +4702,12 @@ void std3D_PurgeTextureEntry(int i) {
     }
 
     if (tex->emissive_texture_id != 0) {
-        glDeleteTextures(1, &tex->emissive_texture_id);
+        std3D_ReleaseSurfaceTexture(tex->emissive_texture_id);
         tex->emissive_texture_id = 0;
     }
 
     if (tex->displacement_texture_id != 0) {
-        glDeleteTextures(1, &tex->displacement_texture_id);
+        std3D_ReleaseSurfaceTexture(tex->displacement_texture_id);
         tex->displacement_texture_id = 0;
     }
 
@@ -4782,6 +4802,12 @@ void std3D_PurgeEntireTextureCache()
         std3D_PurgeTextureEntry(i);
     }
     std3D_loadedTexturesAmt = 0;
+
+    // Added: Verify shared GPU resources were released.
+#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM) \
+    && !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
+    jkgm_ReportGpuTextures();
+#endif
 }
 
 void std3D_InitializeViewport(rdRect *viewRect)
