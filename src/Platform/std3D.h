@@ -126,6 +126,11 @@ void std3D_BenchFrame(void);
 void std3D_BenchFinish(void);
 uint64_t std3D_BenchBeginUpload(void);
 void std3D_BenchEndUpload(uint64_t start, int uploaded);
+
+// Added: JKGM GPU texture benchmarking.
+void std3D_BenchGpuImage(int cpuCached);
+void std3D_BenchGpuTexture(
+    int kind, int width, int height, int hasAlpha, int reused);
 #endif
 
 int std3D_ClearZBuffer();

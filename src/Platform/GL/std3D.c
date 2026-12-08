@@ -207,7 +207,94 @@ static struct
     uint64_t slow16;
     uint64_t slow33;
     uint64_t slow50;
+
+    // Added: JKGM GPU texture benchmarking.
+    uint64_t gpuRequests;
+    uint64_t gpuAllocations;
+    uint64_t gpuReuses;
+    uint64_t gpuAlbedo;
+    uint64_t gpuEmissive;
+    uint64_t gpuDisplacement;
+    uint64_t gpuPngDecodes;
+    uint64_t gpuCpuCacheHits;
+    uint64_t gpuUploadedBytes;
 } std3D_bench;
+
+// Added: Record successful JKGM replacement image requests.
+void std3D_BenchGpuImage(int cpuCached)
+{
+    if (!std3D_bench.loading && !std3D_bench.active)
+        return;
+
+    if (cpuCached)
+        std3D_bench.gpuCpuCacheHits++;
+    else
+        std3D_bench.gpuPngDecodes++;
+}
+
+// Added: Record JKGM GPU texture allocations and sharing hits.
+void std3D_BenchGpuTexture(
+    int kind, int width, int height, int hasAlpha, int reused)
+{
+    if (!std3D_bench.loading && !std3D_bench.active)
+        return;
+
+    std3D_bench.gpuRequests++;
+
+    if (reused)
+    {
+        std3D_bench.gpuReuses++;
+        return;
+    }
+
+    std3D_bench.gpuAllocations++;
+
+    switch (kind)
+    {
+    case 0:
+        std3D_bench.gpuAlbedo++;
+        break;
+
+    case 1:
+        std3D_bench.gpuEmissive++;
+        break;
+
+    case 2:
+        std3D_bench.gpuDisplacement++;
+        break;
+    }
+
+    if (width > 0 && height > 0)
+    {
+        std3D_bench.gpuUploadedBytes +=
+            (uint64_t)width * (uint64_t)height
+            * (hasAlpha ? 4u : 3u);
+    }
+}
+
+// Added: Report cumulative JKGM GPU texture statistics.
+static void std3D_BenchGpuReport(void)
+{
+    jk_printf(
+        "[GPU BENCH] requests=%llu allocations=%llu reuses=%llu\n",
+        (unsigned long long)std3D_bench.gpuRequests,
+        (unsigned long long)std3D_bench.gpuAllocations,
+        (unsigned long long)std3D_bench.gpuReuses);
+
+    jk_printf(
+        "[GPU BENCH] albedo=%llu emissive=%llu displacement=%llu\n",
+        (unsigned long long)std3D_bench.gpuAlbedo,
+        (unsigned long long)std3D_bench.gpuEmissive,
+        (unsigned long long)std3D_bench.gpuDisplacement);
+
+    jk_printf(
+        "[GPU BENCH] pngDecodes=%llu cpuCacheHits=%llu "
+        "uploadedBytes=%llu uploadedMiB=%.3f\n",
+        (unsigned long long)std3D_bench.gpuPngDecodes,
+        (unsigned long long)std3D_bench.gpuCpuCacheHits,
+        (unsigned long long)std3D_bench.gpuUploadedBytes,
+        (double)std3D_bench.gpuUploadedBytes / 1048576.0);
+}
 
 // Added: Count actual occupied surface-cache slots.
 static size_t std3D_BenchCacheOccupancy(void)
@@ -268,6 +355,9 @@ static void std3D_BenchReport(uint64_t now)
         (unsigned long long)std3D_bench.slow16,
         (unsigned long long)std3D_bench.slow33,
         (unsigned long long)std3D_bench.slow50);
+
+    // Added: Report cumulative GPU texture statistics.
+    std3D_BenchGpuReport();
 }
 
 void std3D_BenchFinish(void)
@@ -314,6 +404,9 @@ void std3D_BenchEndLoad(void)
         (unsigned)std3D_BenchCacheOccupancy(),
         (unsigned)STD3D_MAX_TEXTURES,
         (unsigned)std3D_loadedTexturesAmt);
+
+    // Added: Report GPU texture statistics after level loading.
+    std3D_BenchGpuReport();
 
     std3D_bench.loading = 0;
     std3D_bench.active = 1;
