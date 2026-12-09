@@ -544,24 +544,6 @@ int jkgm_ReleaseGpuTexture(uint32_t texture_id)
     return 1;
 }
 
-// Added: Report active shared GPU resources and references.
-void jkgm_ReportGpuTextures(void)
-{
-    size_t references = 0;
-
-    for (const auto& entry : jkgm_shared_gpu_textures)
-    {
-        references += entry.second.references;
-    }
-
-    jk_printf(
-        "[GPU SHARING] activeTextures=%u activeReferences=%u "
-        "reverseKeys=%u\n",
-        (unsigned)jkgm_shared_gpu_textures.size(),
-        (unsigned)references,
-        (unsigned)jkgm_shared_gpu_keys.size());
-}
-
 #endif // !RDMATERIAL_LRU_LOAD_UNLOAD
 
 int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is_alpha_tex, int no_alpha, rdMaterial* material, rdTexture* pRdTexture, int cel)
@@ -713,8 +695,6 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
             const char* path = albedo_tex.c_str();
 
             GLubyte* data = (GLubyte*)entry->albedo_data;
-            // Added: Record whether the decoded image was already cached.
-            const bool benchAlbedoCached = data != NULL;
 #if !defined(TARGET_IOS) && !defined(TARGET_ANDROID) && !defined(ARCH_WASM)
 #ifdef OPENJKDF2_ENABLE_CAPTURE
             const bool albedoWasCached = data != NULL;
@@ -757,14 +737,6 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
                     GL_UNSIGNED_BYTE,
                     data);
 #endif
-                // Added: Benchmark albedo image and GPU texture acquisition.
-                std3D_BenchGpuImage(benchAlbedoCached);
-                std3D_BenchGpuTexture(
-                    0,
-                    entry->albedo_width,
-                    entry->albedo_height,
-                    entry->albedo_hasAlpha,
-                    gpuReused);
                 //glGetTexImage(GL_TEXTURE_2D, 0, entry->albedo_hasAlpha ? GL_BGRA : GL_BGR, GL_UNSIGNED_BYTE, data);
                 //printf("%x\n", *(uint32_t*)data);
                 texture->texture_id = image_texture;
@@ -841,8 +813,6 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
             const char* path = emissive_tex.c_str();
 
             GLubyte* data = (GLubyte*)entry->emissive_data;
-            // Added: Record whether the decoded image was already cached.
-            const bool benchEmissiveCached = data != NULL;
 
             if (data) {
                 //printf("Using precached %s\n", path);
@@ -854,10 +824,8 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
                 //glTexStorage2D(GL_TEXTURE_2D, 1, entry->emissive_hasAlpha ? GL_RGBA8 : GL_RGB8, width, height);
                 //glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, entry->emissive_hasAlpha ? GL_RGBA : GL_RGB, GL_UNSIGNED_INT_8_8_8_8_REV, data);
                 // Added: Share compatible JKGM emissive GPU textures.
-                bool gpuReused = false;
-
 #if !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
-                gpuReused = jkgm_AcquireGpuTexture(
+                jkgm_AcquireGpuTexture(
                     emiss_texture,
                     "emissive",
                     emissive_tex,
@@ -880,14 +848,6 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
                     GL_UNSIGNED_BYTE,
                     data);
 #endif
-                // Added: Benchmark emissive image and GPU texture acquisition.
-                std3D_BenchGpuImage(benchEmissiveCached);
-                std3D_BenchGpuTexture(
-                    1,
-                    entry->emissive_width,
-                    entry->emissive_height,
-                    entry->emissive_hasAlpha,
-                    gpuReused);
                 //glGetTexImage(GL_TEXTURE_2D, 0, entry->emissive_hasAlpha ? GL_BGRA : GL_BGR, GL_UNSIGNED_BYTE, data);
                 //printf("%x\n", *(uint32_t*)data);
                 texture->emissive_texture_id = emiss_texture;
@@ -914,8 +874,6 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
             const char* path = displacement_tex.c_str();
 
             GLubyte* data = (GLubyte*)entry->displacement_data;
-            // Added: Record whether the decoded image was already cached.
-            const bool benchDisplacementCached = data != NULL;
 
             if (data) {
                 //printf("Using precached %s\n", path);
@@ -927,10 +885,8 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
                 //glTexStorage2D(GL_TEXTURE_2D, 1, entry->displacement_hasAlpha ? GL_RGBA8 : GL_RGB8, width, height);
                 //glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, entry->displacement_hasAlpha ? GL_RGBA : GL_RGB, GL_UNSIGNED_INT_8_8_8_8_REV, data);
                 // Added: Share compatible JKGM displacement GPU textures.
-                bool gpuReused = false;
-
 #if !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
-                gpuReused = jkgm_AcquireGpuTexture(
+                jkgm_AcquireGpuTexture(
                     displace_texture,
                     "displacement",
                     displacement_tex,
@@ -953,14 +909,6 @@ int jkgm_std3D_AddToTextureCache(tVBuffer *vbuf, rdDDrawSurface *texture, int is
                     GL_UNSIGNED_BYTE,
                     data);
 #endif
-                // Added: Benchmark displacement image and GPU texture acquisition.
-                std3D_BenchGpuImage(benchDisplacementCached);
-                std3D_BenchGpuTexture(
-                    2,
-                    entry->displacement_width,
-                    entry->displacement_height,
-                    entry->displacement_hasAlpha,
-                    gpuReused);
                 //glGetTexImage(GL_TEXTURE_2D, 0, entry->displacement_hasAlpha ? GL_BGRA : GL_BGR, GL_UNSIGNED_BYTE, data);
                 //printf("%x\n", *(uint32_t*)data);
                 texture->displacement_texture_id = displace_texture;

@@ -910,8 +910,7 @@ void rdMaterial_OptionalFree(rdMaterial* pMaterial) {
 // rdMaterial_Write
 extern int std3D_loadedTexturesAmt;
 // Added: cel_idx
-// Added: Internal material cache implementation for benchmarking.
-static int rdMaterial_AddToTextureCache_Impl(rdMaterial* pMaterial, rdTexture* texture, int mipmap_level, int no_alpha, int cel_idx)
+int rdMaterial_AddToTextureCache(rdMaterial *pMaterial, rdTexture *texture, int mipmap_level, int no_alpha, int cel_idx)
 {
 #if defined(RDMATERIAL_LRU_LOAD_UNLOAD)
     //if (pMaterial->bDataLoaded) {
@@ -974,36 +973,6 @@ static int rdMaterial_AddToTextureCache_Impl(rdMaterial* pMaterial, rdTexture* t
         }
         return 0;
     }
-}
-
-// Added: Material cache instrumentation wrapper.
-int rdMaterial_AddToTextureCache(rdMaterial* pMaterial,
-    rdTexture* texture, int mipmap_level,
-    int no_alpha, int cel_idx)
-{
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    rdDDrawSurface* surface = no_alpha
-        ? &texture->opaqueMats[mipmap_level]
-        : &texture->alphaMats[mipmap_level];
-
-    if (!surface->texture_loaded)
-    {
-        uint64_t start = std3D_BenchBeginUpload();
-
-        int result = rdMaterial_AddToTextureCache_Impl(
-            pMaterial, texture, mipmap_level,
-            no_alpha, cel_idx);
-
-        std3D_BenchEndUpload(
-            start, surface->texture_loaded != 0);
-
-        return result;
-    }
-#endif
-
-    return rdMaterial_AddToTextureCache_Impl(
-        pMaterial, texture, mipmap_level,
-        no_alpha, cel_idx);
 }
 
 // TODO verify behavior in here

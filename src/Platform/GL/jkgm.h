@@ -31,9 +31,6 @@ void jkgm_free_cache_entry(jkgm_cache_entry_t* entry);
 // Added: Release a reference to a shared JKGM GPU texture.
 #if !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
 int jkgm_ReleaseGpuTexture(uint32_t texture_id);
-
-// Added: Temporary shared GPU resource diagnostics.
-void jkgm_ReportGpuTextures(void);
 #endif
 void jkgm_write_png(const char *pFname, int width, int height, uint8_t* paFramebuffer);
 

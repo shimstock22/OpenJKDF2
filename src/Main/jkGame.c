@@ -157,11 +157,6 @@ int jkGame_Update()
 
     jkGame_Update_Start = stdPlatform_GetTimeMsec();
 
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    // Added: Measure gameplay frame intervals.
-    std3D_BenchFrame();
-#endif
-
     // HACK HACK HACK: Adjust nearPlane depending on if we're using the scope/camera views
 #if defined(SDL2_RENDER) || defined(TARGET_RETRO_HOMEBREW)
     if (sithCamera_g_aCameras[0].rdCamera.pClipFrustum) {

@@ -160,16 +160,11 @@ void sithCloseStatic()
     }
 }
 
-int sithMain_Mode1Init(char* a1)
+int sithMain_Mode1Init(char *a1)
 {
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    // Added: Begin level loading benchmark.
-    std3D_BenchBeginLoad(a1);
-#endif
-
     sithWorld_g_pCurrentWorld = sithWorld_NewEntry();
 
-    if (!sithWorld_Load(sithWorld_g_pCurrentWorld, a1))
+    if ( !sithWorld_Load(sithWorld_g_pCurrentWorld, a1) )
         return 0;
 
     sithTime_Startup();
@@ -177,61 +172,31 @@ int sithMain_Mode1Init(char* a1)
     sithOpen();
     sithTime_Startup();
     g_sithMode = 1;
-
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    // Added: Complete level loading benchmark.
-    std3D_BenchEndLoad();
-#endif
-
     return 1;
 }
 
-int sithOpenNormal(char* path)
+int sithOpenNormal(char *path)
 {
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    // Added: Begin level loading benchmark.
-    std3D_BenchBeginLoad(path);
-#endif
-
     sithWorld_g_pCurrentWorld = sithWorld_NewEntry();
 
-    if (!sithWorld_Load(sithWorld_g_pCurrentWorld, path))
+    if ( !sithWorld_Load(sithWorld_g_pCurrentWorld, path) )
         return 0;
 
     sithWorld_InitPlayers();
     sithOpen();
     g_sithMode = 1;
-
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    // Added: Complete level loading benchmark.
-    std3D_BenchEndLoad();
-#endif
-
     return 1;
 }
 
-int sithOpenMulti(char* fpath)
+int sithOpenMulti(char *fpath)
 {
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    // Added: Begin level loading benchmark.
-    std3D_BenchBeginLoad(fpath);
-#endif
-
     sithWorld_g_pCurrentWorld = sithWorld_NewEntry();
-
-    if (!sithWorld_Load(sithWorld_g_pCurrentWorld, fpath))
+    if ( !sithWorld_Load(sithWorld_g_pCurrentWorld, fpath) )
         return 0;
-
     sithOpen();
     sithTime_Startup();
     sithMulti_Startup();
     g_sithMode = 1;
-
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-    // Added: Complete level loading benchmark.
-    std3D_BenchEndLoad();
-#endif
-
     return 1;
 }
 
@@ -262,13 +227,8 @@ int sithOpen()
 
 void sithClose()
 {
-    if (sith_bOpen)
+    if ( sith_bOpen )
     {
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM)
-        // Added: Print final gameplay benchmark.
-        std3D_BenchFinish();
-#endif
-
         sithSoundMixer_StopSong();
         sithRender_Close();
         sithAIAwareness_Close();

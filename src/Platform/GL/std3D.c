@@ -182,308 +182,6 @@ static size_t GL_tmpUIVerticesAmt = 0;
 rdDDrawSurface* std3D_aLoadedSurfaces[STD3D_MAX_TEXTURES] = {0};
 GLuint std3D_aLoadedTextures[STD3D_MAX_TEXTURES] = {0};
 size_t std3D_loadedTexturesAmt = 0;
-#if defined(TARGET_CAN_JKGM)
-// Added: Temporary JKGM performance benchmarking.
-static struct
-{
-    int loading;
-    int active;
-
-    uint64_t frequency;
-    uint64_t loadStart;
-    uint64_t gameplayStart;
-    uint64_t lastFrame;
-    uint64_t lastReport;
-
-    uint64_t frames;
-    uint64_t frameTicks;
-    uint64_t maxFrameTicks;
-
-    uint64_t uploads;
-    uint64_t uploadAttempts;
-    uint64_t uploadTicks;
-    uint64_t maxUploadTicks;
-
-    uint64_t slow16;
-    uint64_t slow33;
-    uint64_t slow50;
-
-    // Added: JKGM GPU texture benchmarking.
-    uint64_t gpuRequests;
-    uint64_t gpuAllocations;
-    uint64_t gpuReuses;
-    uint64_t gpuAlbedo;
-    uint64_t gpuEmissive;
-    uint64_t gpuDisplacement;
-    uint64_t gpuPngDecodes;
-    uint64_t gpuCpuCacheHits;
-    uint64_t gpuUploadedBytes;
-} std3D_bench;
-
-// Added: Record successful JKGM replacement image requests.
-void std3D_BenchGpuImage(int cpuCached)
-{
-    if (!std3D_bench.loading && !std3D_bench.active)
-        return;
-
-    if (cpuCached)
-        std3D_bench.gpuCpuCacheHits++;
-    else
-        std3D_bench.gpuPngDecodes++;
-}
-
-// Added: Record JKGM GPU texture allocations and sharing hits.
-void std3D_BenchGpuTexture(
-    int kind, int width, int height, int hasAlpha, int reused)
-{
-    if (!std3D_bench.loading && !std3D_bench.active)
-        return;
-
-    std3D_bench.gpuRequests++;
-
-    if (reused)
-    {
-        std3D_bench.gpuReuses++;
-        return;
-    }
-
-    std3D_bench.gpuAllocations++;
-
-    switch (kind)
-    {
-    case 0:
-        std3D_bench.gpuAlbedo++;
-        break;
-
-    case 1:
-        std3D_bench.gpuEmissive++;
-        break;
-
-    case 2:
-        std3D_bench.gpuDisplacement++;
-        break;
-    }
-
-    if (width > 0 && height > 0)
-    {
-        std3D_bench.gpuUploadedBytes +=
-            (uint64_t)width * (uint64_t)height
-            * (hasAlpha ? 4u : 3u);
-    }
-}
-
-// Added: Report cumulative JKGM GPU texture statistics.
-static void std3D_BenchGpuReport(void)
-{
-    jk_printf(
-        "[GPU BENCH] requests=%llu allocations=%llu reuses=%llu\n",
-        (unsigned long long)std3D_bench.gpuRequests,
-        (unsigned long long)std3D_bench.gpuAllocations,
-        (unsigned long long)std3D_bench.gpuReuses);
-
-    jk_printf(
-        "[GPU BENCH] albedo=%llu emissive=%llu displacement=%llu\n",
-        (unsigned long long)std3D_bench.gpuAlbedo,
-        (unsigned long long)std3D_bench.gpuEmissive,
-        (unsigned long long)std3D_bench.gpuDisplacement);
-
-    jk_printf(
-        "[GPU BENCH] pngDecodes=%llu cpuCacheHits=%llu "
-        "uploadedBytes=%llu uploadedMiB=%.3f\n",
-        (unsigned long long)std3D_bench.gpuPngDecodes,
-        (unsigned long long)std3D_bench.gpuCpuCacheHits,
-        (unsigned long long)std3D_bench.gpuUploadedBytes,
-        (double)std3D_bench.gpuUploadedBytes / 1048576.0);
-    // Added: Report active shared GPU resources.
-#if !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
-    jkgm_ReportGpuTextures();
-#endif
-}
-
-// Added: Count actual occupied surface-cache slots.
-static size_t std3D_BenchCacheOccupancy(void)
-{
-    size_t occupied = 0;
-
-    for (size_t i = 0; i < std3D_loadedTexturesAmt; i++)
-    {
-        if (std3D_aLoadedSurfaces[i] != NULL)
-            occupied++;
-    }
-
-    return occupied;
-}
-
-static double std3D_BenchMilliseconds(uint64_t ticks)
-{
-    if (!std3D_bench.frequency)
-        return 0.0;
-
-    return (double)ticks * 1000.0
-        / (double)std3D_bench.frequency;
-}
-
-static void std3D_BenchReport(uint64_t now)
-{
-    double duration = std3D_BenchMilliseconds(
-        now - std3D_bench.gameplayStart) / 1000.0;
-
-    double average = std3D_bench.frames
-        ? std3D_BenchMilliseconds(std3D_bench.frameTicks)
-        / (double)std3D_bench.frames
-        : 0.0;
-
-    jk_printf(
-        "[BENCH] gameplay=%.2f s frames=%llu "
-        "avg=%.3f ms max=%.3f ms\n",
-        duration,
-        (unsigned long long)std3D_bench.frames,
-        average,
-        std3D_BenchMilliseconds(std3D_bench.maxFrameTicks));
-
-    jk_printf(
-        "[BENCH] uploads=%llu attempts=%llu "
-        "uploadTime=%.3f ms maxUpload=%.3f ms "
-        "cache=%u/%u cacheSpan=%u\n",
-        (unsigned long long)std3D_bench.uploads,
-        (unsigned long long)std3D_bench.uploadAttempts,
-        std3D_BenchMilliseconds(std3D_bench.uploadTicks),
-        std3D_BenchMilliseconds(std3D_bench.maxUploadTicks),
-        (unsigned)std3D_BenchCacheOccupancy(),
-        (unsigned)STD3D_MAX_TEXTURES,
-        (unsigned)std3D_loadedTexturesAmt);
-
-    jk_printf(
-        "[BENCH] frames >16.67ms=%llu "
-        ">33.33ms=%llu >50ms=%llu\n",
-        (unsigned long long)std3D_bench.slow16,
-        (unsigned long long)std3D_bench.slow33,
-        (unsigned long long)std3D_bench.slow50);
-
-    // Added: Report cumulative GPU texture statistics.
-    std3D_BenchGpuReport();
-}
-
-void std3D_BenchFinish(void)
-{
-    if (std3D_bench.active && std3D_bench.gameplayStart)
-    {
-        jk_printf("[BENCH] Final gameplay summary\n");
-        std3D_BenchReport(SDL_GetPerformanceCounter());
-    }
-
-    std3D_bench.active = 0;
-    std3D_bench.loading = 0;
-}
-
-void std3D_BenchBeginLoad(const char* level)
-{
-    std3D_BenchFinish();
-
-    memset(&std3D_bench, 0, sizeof(std3D_bench));
-
-    std3D_bench.frequency = SDL_GetPerformanceFrequency();
-
-    if (!std3D_bench.frequency)
-        return;
-
-    jk_printf("[BENCH] Loading level: %s\n",
-        level ? level : "(unknown)");
-
-    std3D_bench.loadStart = SDL_GetPerformanceCounter();
-    std3D_bench.loading = 1;
-}
-
-void std3D_BenchEndLoad(void)
-{
-    if (!std3D_bench.loading)
-        return;
-
-    uint64_t now = SDL_GetPerformanceCounter();
-
-    jk_printf(
-        "[BENCH] Level load=%.3f ms "
-        "initialCache=%u/%u cacheSpan=%u\n",
-        std3D_BenchMilliseconds(now - std3D_bench.loadStart),
-        (unsigned)std3D_BenchCacheOccupancy(),
-        (unsigned)STD3D_MAX_TEXTURES,
-        (unsigned)std3D_loadedTexturesAmt);
-
-    // Added: Report GPU texture statistics after level loading.
-    std3D_BenchGpuReport();
-
-    std3D_bench.loading = 0;
-    std3D_bench.active = 1;
-}
-
-void std3D_BenchFrame(void)
-{
-    if (!std3D_bench.active)
-        return;
-
-    uint64_t now = SDL_GetPerformanceCounter();
-
-    if (!std3D_bench.gameplayStart)
-    {
-        std3D_bench.gameplayStart = now;
-        std3D_bench.lastFrame = now;
-        std3D_bench.lastReport = now;
-        return;
-    }
-
-    uint64_t elapsed = now - std3D_bench.lastFrame;
-    std3D_bench.lastFrame = now;
-
-    std3D_bench.frames++;
-    std3D_bench.frameTicks += elapsed;
-
-    if (elapsed > std3D_bench.maxFrameTicks)
-        std3D_bench.maxFrameTicks = elapsed;
-
-    double ms = std3D_BenchMilliseconds(elapsed);
-
-    if (ms > 16.6666667)
-        std3D_bench.slow16++;
-
-    if (ms > 33.3333333)
-        std3D_bench.slow33++;
-
-    if (ms > 50.0)
-        std3D_bench.slow50++;
-
-    if (now - std3D_bench.lastReport
-        >= std3D_bench.frequency * 10)
-    {
-        std3D_BenchReport(now);
-        std3D_bench.lastReport = now;
-    }
-}
-
-uint64_t std3D_BenchBeginUpload(void)
-{
-    if (!std3D_bench.active || !std3D_bench.gameplayStart)
-        return 0;
-
-    return SDL_GetPerformanceCounter();
-}
-
-void std3D_BenchEndUpload(uint64_t start, int uploaded)
-{
-    if (!start || !std3D_bench.active)
-        return;
-
-    uint64_t elapsed = SDL_GetPerformanceCounter() - start;
-
-    std3D_bench.uploadAttempts++;
-    std3D_bench.uploadTicks += elapsed;
-
-    if (uploaded)
-        std3D_bench.uploads++;
-
-    if (elapsed > std3D_bench.maxUploadTicks)
-        std3D_bench.maxUploadTicks = elapsed;
-}
-#endif
 static rdTri GL_tmpTris[STD3D_MAX_TRIS] = {0};
 static size_t GL_tmpTrisAmt = 0;
 static rdLine GL_tmpLines[STD3D_MAX_VERTICES] = {0};
@@ -1467,7 +1165,9 @@ void std3D_PreloadIndexedWorldTextures(void)
         return;
 #endif
 
-    uint64_t start = SDL_GetPerformanceCounter();
+    // Added: Measure precaching time independently.
+    const uint64_t frequency = SDL_GetPerformanceFrequency();
+    const uint64_t start = SDL_GetPerformanceCounter();
 
     size_t currentUploaded = 0;
     size_t staticUploaded = 0;
@@ -1484,8 +1184,19 @@ void std3D_PreloadIndexedWorldTextures(void)
             sithWorld_g_pStaticWorld, &staticUploaded);
     }
 
-    double elapsed = std3D_BenchMilliseconds(
-        SDL_GetPerformanceCounter() - start);
+    const double elapsed = frequency
+        ? (double)(SDL_GetPerformanceCounter() - start)
+        * 1000.0 / (double)frequency
+        : 0.0;
+
+    // Added: Count actual occupied surface-cache slots.
+    size_t occupied = 0;
+
+    for (size_t i = 0; i < std3D_loadedTexturesAmt; i++)
+    {
+        if (std3D_aLoadedSurfaces[i] != NULL)
+            occupied++;
+    }
 
     jk_printf(
         "JKGM PRECACHE: current=%u static=%u "
@@ -1494,7 +1205,7 @@ void std3D_PreloadIndexedWorldTextures(void)
         (unsigned)currentUploaded,
         (unsigned)staticUploaded,
         (unsigned)(currentUploaded + staticUploaded),
-        (unsigned)std3D_BenchCacheOccupancy(),
+        (unsigned)occupied,
         (unsigned)STD3D_MAX_TEXTURES,
         (unsigned)std3D_loadedTexturesAmt,
         elapsed,
@@ -4802,12 +4513,6 @@ void std3D_PurgeEntireTextureCache()
         std3D_PurgeTextureEntry(i);
     }
     std3D_loadedTexturesAmt = 0;
-
-    // Added: Verify shared GPU resources were released.
-#if defined(SDL2_RENDER) && defined(TARGET_CAN_JKGM) \
-    && !defined(RDMATERIAL_LRU_LOAD_UNLOAD)
-    jkgm_ReportGpuTextures();
-#endif
 }
 
 void std3D_InitializeViewport(rdRect *viewRect)
